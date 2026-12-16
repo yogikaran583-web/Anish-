@@ -23,10 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -59,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.FollowEdge
+import com.example.data.model.GameProfile
 import com.example.data.model.PublicProfile
 import com.example.data.model.RoomCategory
 import com.example.data.model.UiState
@@ -66,6 +74,7 @@ import com.example.data.model.VoiceRoom
 import com.example.ui.components.NeonAvatar
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.RoomCard
+import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.GlassStroke
@@ -81,6 +90,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun HomeScreen(
     myProfile: PublicProfile,
+    gameProfile: GameProfile?,
+    isAdmin: Boolean,
     roomsState: UiState<List<VoiceRoom>>,
     profilesState: UiState<List<PublicProfile>>,
     searchQuery: String,
@@ -91,7 +102,8 @@ fun HomeScreen(
     onCategorySelected: (RoomCategory) -> Unit,
     onRoomClick: (String) -> Unit,
     onCreateRoomClick: () -> Unit,
-    onUserClick: (PublicProfile) -> Unit
+    onUserClick: (PublicProfile) -> Unit,
+    onOpenGames: (Int) -> Unit
 ) {
     val activeProfiles = (profilesState as? UiState.Success)?.data
         ?.filter { it.userId !in blockedIds }
@@ -100,6 +112,24 @@ fun HomeScreen(
     val trendingRooms = ((roomsState as? UiState.Success)?.data ?: emptyList())
         .sortedByDescending { it.trendingScore + it.participantCount * 3L }
         .take(5)
+
+    var pinPromptRoom by remember { mutableStateOf<VoiceRoom?>(null) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+
+    val attemptRoomJoin: (VoiceRoom) -> Unit = { room ->
+        val requiresPin = room.visibility == "private" &&
+            !room.roomPin.isNullOrBlank() &&
+            room.ownerId != myProfile.userId &&
+            !isAdmin
+        if (requiresPin) {
+            pinInput = ""
+            pinError = null
+            pinPromptRoom = room
+        } else {
+            onRoomClick(room.id)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -236,6 +266,48 @@ fun HomeScreen(
             }
         }
 
+        // Giridih Game & Lucky 77 Arcade Section
+        item {
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Casino,
+                        contentDescription = "Party Games",
+                        tint = GoldSpark,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Games Arcade (100% Free-Play)",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GameShortcutBanner(
+                        title = "Giridih Game",
+                        subtitle = "${gameProfile?.giridihPoints ?: 200L} pts · Daily Bonus",
+                        imageRes = R.drawable.img_game_giridih,
+                        accent = NeonCyan,
+                        onClick = { onOpenGames(0) },
+                        modifier = Modifier.weight(1f).testTag("home_giridih_card")
+                    )
+                    GameShortcutBanner(
+                        title = "Lucky 77",
+                        subtitle = "${gameProfile?.lucky77Coins ?: 500L} Free Coins",
+                        imageRes = R.drawable.img_game_lucky77,
+                        accent = GoldSpark,
+                        onClick = { onOpenGames(1) },
+                        modifier = Modifier.weight(1f).testTag("home_lucky77_card")
+                    )
+                }
+            }
+        }
+
         // Trending Rooms Carousel
         if (trendingRooms.isNotEmpty() && searchQuery.isBlank() && selectedCategory == RoomCategory.ALL) {
             item {
@@ -266,7 +338,7 @@ fun HomeScreen(
                     ) {
                         items(trendingRooms, key = { "trending_${it.id}" }) { room ->
                             Box(modifier = Modifier.width(290.dp)) {
-                                RoomCard(room = room, onClick = { onRoomClick(room.id) })
+                                RoomCard(room = room, onClick = { attemptRoomJoin(room) })
                             }
                         }
                     }
@@ -404,11 +476,109 @@ fun HomeScreen(
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             RoomCard(
                                 room = room,
-                                onClick = { onRoomClick(room.id) }
+                                onClick = { attemptRoomJoin(room) }
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+
+    pinPromptRoom?.let { lockedRoom ->
+        AlertDialog(
+            onDismissRequest = { pinPromptRoom = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = GoldSpark)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Private Room PIN")
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter the PIN shared by ${lockedRoom.ownerName} to enter \"${lockedRoom.title}\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { if (it.length <= 8) pinInput = it },
+                        label = { Text("Room PIN") },
+                        singleLine = true,
+                        isError = pinError != null,
+                        modifier = Modifier.fillMaxWidth().testTag("private_room_pin_input")
+                    )
+                    pinError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.labelSmall, color = DangerCrimson)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (pinInput.trim() == lockedRoom.roomPin?.trim()) {
+                            pinPromptRoom = null
+                            onRoomClick(lockedRoom.id)
+                        } else {
+                            pinError = "Incorrect PIN. Try again."
+                        }
+                    },
+                    modifier = Modifier.testTag("private_room_join_button")
+                ) {
+                    Text("Join Room")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pinPromptRoom = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun GameShortcutBanner(
+    title: String,
+    subtitle: String,
+    imageRes: Int,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = modifier
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(110.dp)) {
+            Image(
+                painter = painterResource(id = imageRes),
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.85f))
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -474,7 +644,8 @@ fun DiscoverScreen(
     blockedIds: Set<String>,
     onUserClick: (PublicProfile) -> Unit,
     onToggleFollow: (PublicProfile, Boolean) -> Unit,
-    onMessageUser: (PublicProfile) -> Unit
+    onMessageUser: (PublicProfile) -> Unit,
+    onVoiceCallUser: (PublicProfile) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
@@ -634,11 +805,26 @@ fun DiscoverScreen(
                                         modifier = Modifier.height(48.dp)
                                     ) {
                                         Box(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text("Chat", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                                         }
+                                    }
+                                    IconButton(
+                                        onClick = { onVoiceCallUser(user) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(LiveEmerald.copy(alpha = 0.2f))
+                                            .testTag("discover_call_${user.userId}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Call,
+                                            contentDescription = "1-to-1 Voice Call",
+                                            tint = LiveEmerald,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
                             }

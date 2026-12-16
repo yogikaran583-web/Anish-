@@ -92,10 +92,12 @@ service cloud.firestore {
              data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 30 &&
              data.ownerAvatarKey is string && data.ownerAvatarKey.size() >= 1 && data.ownerAvatarKey.size() <= 100 &&
              data.coverKey is string && data.coverKey.size() >= 1 && data.coverKey.size() <= 50 &&
+             (!('visibility' in data) || data.visibility in ['public', 'private']) &&
+             (!('roomPin' in data) || data.roomPin == null || (data.roomPin is string && data.roomPin.size() <= 8)) &&
              data.status in ['live', 'ended'] &&
              data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 10000 &&
              data.speakerCount is int && data.speakerCount >= 0 && data.speakerCount <= 12 &&
-             data.maxSpeakers is int && data.maxSpeakers == 12 &&
+             data.maxSpeakers is int && (data.maxSpeakers in [8, 12]) &&
              data.moderatorIds is list && data.moderatorIds.size() <= 10 &&
              (data.moderatorIds.size() == 0 || data.moderatorIds[0] is string) &&
              data.pinnedNotice is string && data.pinnedNotice.size() <= 200 &&
@@ -198,6 +200,59 @@ service cloud.firestore {
              data.releaseNotes is string && data.releaseNotes.size() <= 300 &&
              data.updatedBy is string && isValidId(data.updatedBy) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGamesConfig(data) {
+      return data.giridihEnabled is bool &&
+             data.lucky77Enabled is bool &&
+             data.giridihDailyBonus is int && data.giridihDailyBonus >= 50 && data.giridihDailyBonus <= 2000 &&
+             data.lucky77DailyReward is int && data.lucky77DailyReward >= 50 && data.lucky77DailyReward <= 5000 &&
+             data.updatedBy is string && isValidId(data.updatedBy) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVoiceCall(data) {
+      return data.callerId is string && isValidId(data.callerId) &&
+             data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 30 &&
+             data.callerAvatarKey is string && data.callerAvatarKey.size() >= 1 && data.callerAvatarKey.size() <= 100 &&
+             data.calleeId is string && isValidId(data.calleeId) &&
+             data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 30 &&
+             data.calleeAvatarKey is string && data.calleeAvatarKey.size() >= 1 && data.calleeAvatarKey.size() <= 100 &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.status in ['ringing', 'active', 'ended', 'declined'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 30 &&
+             data.avatarKey is string && data.avatarKey.size() >= 1 && data.avatarKey.size() <= 100 &&
+             data.giridihPoints is int && data.giridihPoints >= 0 &&
+             data.giridihPlayed is int && data.giridihPlayed >= 0 &&
+             data.giridihWins is int && data.giridihWins >= 0 &&
+             data.lucky77Coins is int && data.lucky77Coins >= 0 &&
+             data.lucky77Played is int && data.lucky77Played >= 0 &&
+             data.lucky77Wins is int && data.lucky77Wins >= 0 &&
+             (!('lastGiridihDailyAt' in data) || (data.lastGiridihDailyAt is timestamp && data.lastGiridihDailyAt <= request.time)) &&
+             (!('lastLucky77DailyAt' in data) || (data.lastLucky77DailyAt is timestamp && data.lastLucky77DailyAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameRound(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 30 &&
+             data.gameType in ['giridih', 'lucky77'] &&
+             data.stake is int && data.stake >= 1 && data.stake <= 500 &&
+             data.pickLabel is string && data.pickLabel.size() >= 1 && data.pickLabel.size() <= 40 &&
+             data.resultLabel is string && data.resultLabel.size() >= 1 && data.resultLabel.size() <= 60 &&
+             data.payout is int && data.payout >= 0 && data.payout <= 5000 &&
+             data.netDelta is int && data.netDelta >= -500 && data.netDelta <= 5000 &&
+             data.won is bool &&
+             data.fairSeed is string && data.fairSeed.size() >= 4 && data.fairSeed.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     // --- 1. PRIVATE USER ACCOUNT & USER-SCOPED SUBCOLLECTIONS ---
@@ -340,7 +395,7 @@ service cloud.firestore {
                        incoming().ownerId == request.auth.uid &&
                        incoming().status == 'live' &&
                        incoming().keys().hasAll(['shortRoomId', 'title', 'topic', 'category', 'ownerId', 'ownerName', 'ownerAvatarKey', 'coverKey', 'status', 'participantCount', 'speakerCount', 'maxSpeakers', 'moderatorIds', 'pinnedNotice', 'trendingScore', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['shortRoomId', 'title', 'topic', 'category', 'ownerId', 'ownerName', 'ownerAvatarKey', 'coverKey', 'status', 'participantCount', 'speakerCount', 'maxSpeakers', 'moderatorIds', 'pinnedNotice', 'trendingScore', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['shortRoomId', 'title', 'topic', 'category', 'ownerId', 'ownerName', 'ownerAvatarKey', 'coverKey', 'visibility', 'roomPin', 'status', 'participantCount', 'speakerCount', 'maxSpeakers', 'moderatorIds', 'pinnedNotice', 'trendingScore', 'createdAt', 'updatedAt']) &&
                        isValidRoom(incoming());
 
       allow update: if isSignedIn() &&
@@ -353,7 +408,7 @@ service cloud.firestore {
                          isAdmin() ||
                          (existing().status != 'ended' && (
                            (request.auth.uid == existing().ownerId &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'category', 'coverKey', 'status', 'moderatorIds', 'pinnedNotice', 'participantCount', 'speakerCount', 'trendingScore', 'updatedAt'])) ||
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'topic', 'category', 'coverKey', 'visibility', 'roomPin', 'status', 'moderatorIds', 'pinnedNotice', 'participantCount', 'speakerCount', 'trendingScore', 'updatedAt'])) ||
                            ((request.auth.uid in existing().moderatorIds) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'pinnedNotice', 'participantCount', 'speakerCount', 'trendingScore', 'updatedAt'])) ||
                            (isNotBanned() &&
@@ -504,16 +559,134 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
-    // --- 7. APP DISTRIBUTION CONFIG ---
+    // --- 7. APP & GAMES CONFIGURATION ---
     match /appConfig/{configId} {
-      allow get: if isSignedIn() && configId == 'distribution';
-      allow create, update: if isAdmin() &&
-                               configId == 'distribution' &&
-                               incoming().updatedBy == request.auth.uid &&
-                               incoming().keys().hasAll(['apkDownloadUrl', 'versionName', 'releaseNotes', 'updatedBy', 'updatedAt']) &&
-                               incoming().keys().hasOnly(['apkDownloadUrl', 'versionName', 'releaseNotes', 'updatedBy', 'updatedAt']) &&
-                               isValidAppDistributionConfig(incoming());
-      allow delete: if isAdmin() && configId == 'distribution';
+      allow get: if isSignedIn() && configId in ['distribution', 'games'];
+      allow create, update: if isAdmin() && (
+                               (configId == 'distribution' &&
+                                incoming().updatedBy == request.auth.uid &&
+                                incoming().keys().hasAll(['apkDownloadUrl', 'versionName', 'releaseNotes', 'updatedBy', 'updatedAt']) &&
+                                incoming().keys().hasOnly(['apkDownloadUrl', 'versionName', 'releaseNotes', 'updatedBy', 'updatedAt']) &&
+                                isValidAppDistributionConfig(incoming())) ||
+                               (configId == 'games' &&
+                                incoming().updatedBy == request.auth.uid &&
+                                incoming().keys().hasAll(['giridihEnabled', 'lucky77Enabled', 'giridihDailyBonus', 'lucky77DailyReward', 'updatedBy', 'updatedAt']) &&
+                                incoming().keys().hasOnly(['giridihEnabled', 'lucky77Enabled', 'giridihDailyBonus', 'lucky77DailyReward', 'updatedBy', 'updatedAt']) &&
+                                isValidGamesConfig(incoming()))
+                             );
+      allow delete: if isAdmin() && configId in ['distribution', 'games'];
+    }
+
+    // --- 8. 1-TO-1 VOICE CALLING & WEBRTC SIGNALS ---
+    match /voiceCalls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && (request.auth.uid in resource.data.memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(callId) &&
+                       isNotBanned() &&
+                       incoming().callerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().calleeId in incoming().memberUids &&
+                       incoming().callerId != incoming().calleeId &&
+                       incoming().status == 'ringing' &&
+                       incoming().keys().hasAll(['callerId', 'callerName', 'callerAvatarKey', 'calleeId', 'calleeName', 'calleeAvatarKey', 'memberUids', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['callerId', 'callerName', 'callerAvatarKey', 'calleeId', 'calleeName', 'calleeAvatarKey', 'memberUids', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidVoiceCall(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(callId) &&
+                       (request.auth.uid in existing().memberUids) &&
+                       incoming().callerId == existing().callerId &&
+                       incoming().calleeId == existing().calleeId &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       isValidVoiceCall(incoming());
+
+      allow delete: if isAdmin() || (isSignedIn() && isValidId(callId) && (request.auth.uid in existing().memberUids));
+
+      match /signals/{signalId} {
+        allow get: if isSignedIn() && isValidId(signalId) && (
+          resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid
+        );
+        allow list: if isSignedIn() && resource.data.toUid == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+                         isValidId(signalId) &&
+                         isNotBanned() &&
+                         incoming().fromUid == request.auth.uid &&
+                         incoming().roomId == callId &&
+                         incoming().keys().hasAll(['roomId', 'fromUid', 'toUid', 'type', 'createdAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'fromUid', 'toUid', 'type', 'sdp', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
+                         isValidSignal(incoming());
+
+        allow delete: if isSignedIn() && isValidId(signalId) && (
+          existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid
+        );
+      }
+    }
+
+    // --- 9. GIRIDIH & LUCKY 77 GAME PROFILES (FREE VIRTUAL POINTS & COINS) ---
+    match /gameProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().giridihPoints <= 200 &&
+                       incoming().lucky77Coins <= 500 &&
+                       incoming().giridihPlayed == 0 &&
+                       incoming().giridihWins == 0 &&
+                       incoming().lucky77Played == 0 &&
+                       incoming().lucky77Wins == 0 &&
+                       incoming().keys().hasAll(['userId', 'username', 'avatarKey', 'giridihPoints', 'giridihPlayed', 'giridihWins', 'lucky77Coins', 'lucky77Played', 'lucky77Wins', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'avatarKey', 'giridihPoints', 'giridihPlayed', 'giridihWins', 'lucky77Coins', 'lucky77Played', 'lucky77Wins', 'lastGiridihDailyAt', 'lastLucky77DailyAt', 'createdAt', 'updatedAt']) &&
+                       isValidGameProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidGameProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           isNotBanned() &&
+                           incoming().giridihPoints <= existing().giridihPoints + 2000 &&
+                           incoming().lucky77Coins <= existing().lucky77Coins + 5000 &&
+                           incoming().giridihPlayed >= existing().giridihPlayed &&
+                           incoming().giridihPlayed <= existing().giridihPlayed + 1 &&
+                           incoming().giridihWins >= existing().giridihWins &&
+                           incoming().giridihWins <= existing().giridihWins + 1 &&
+                           incoming().lucky77Played >= existing().lucky77Played &&
+                           incoming().lucky77Played <= existing().lucky77Played + 1 &&
+                           incoming().lucky77Wins >= existing().lucky77Wins &&
+                           incoming().lucky77Wins <= existing().lucky77Wins + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarKey', 'giridihPoints', 'giridihPlayed', 'giridihWins', 'lucky77Coins', 'lucky77Played', 'lucky77Wins', 'lastGiridihDailyAt', 'lastLucky77DailyAt', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- 10. FAIRNESS AUDIT & GAME HISTORY ROUNDS ---
+    match /gameRounds/{roundId} {
+      allow get: if isSignedIn() && isValidId(roundId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(roundId) &&
+                       isNotBanned() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'gameType', 'stake', 'pickLabel', 'resultLabel', 'payout', 'netDelta', 'won', 'fairSeed', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'gameType', 'stake', 'pickLabel', 'resultLabel', 'payout', 'netDelta', 'won', 'fairSeed', 'createdAt']) &&
+                       isValidGameRound(incoming());
+
+      allow delete: if isAdmin() && isValidId(roundId);
     }
   }
 }

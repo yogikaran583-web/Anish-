@@ -219,6 +219,78 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["apkDownloadUrl", "versionName", "releaseNotes", "updatedBy", "updatedAt"]
+    },
+    "GamesConfig": {
+      "title": "GamesConfig",
+      "description": "Admin-managed settings for Giridih Game and Lucky 77 Game.",
+      "type": "object",
+      "properties": {
+        "giridihEnabled": { "type": "boolean" },
+        "lucky77Enabled": { "type": "boolean" },
+        "giridihDailyBonus": { "type": "integer" },
+        "lucky77DailyReward": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["giridihEnabled", "lucky77Enabled", "giridihDailyBonus", "lucky77DailyReward", "updatedBy", "updatedAt"]
+    },
+    "VoiceCallSession": {
+      "title": "VoiceCallSession",
+      "description": "1-to-1 WebRTC voice calling session.",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "callerAvatarKey": { "type": "string" },
+        "calleeId": { "type": "string" },
+        "calleeName": { "type": "string" },
+        "calleeAvatarKey": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerId", "callerName", "callerAvatarKey", "calleeId", "calleeName", "calleeAvatarKey", "memberUids", "status", "createdAt", "updatedAt"]
+    },
+    "GameProfile": {
+      "title": "GameProfile",
+      "description": "Player free-play points and virtual coin balances for Giridih & Lucky 77.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "giridihPoints": { "type": "integer" },
+        "giridihPlayed": { "type": "integer" },
+        "giridihWins": { "type": "integer" },
+        "lucky77Coins": { "type": "integer" },
+        "lucky77Played": { "type": "integer" },
+        "lucky77Wins": { "type": "integer" },
+        "lastGiridihDailyAt": { "type": "string", "format": "date-time" },
+        "lastLucky77DailyAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "avatarKey", "giridihPoints", "giridihPlayed", "giridihWins", "lucky77Coins", "lucky77Played", "lucky77Wins", "createdAt", "updatedAt"]
+    },
+    "GameRound": {
+      "title": "GameRound",
+      "description": "Recorded transparent outcome for a Giridih or Lucky 77 round.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "gameType": { "type": "string", "enum": ["giridih", "lucky77"] },
+        "stake": { "type": "integer" },
+        "pickLabel": { "type": "string" },
+        "resultLabel": { "type": "string" },
+        "payout": { "type": "integer" },
+        "netDelta": { "type": "integer" },
+        "won": { "type": "boolean" },
+        "fairSeed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "gameType", "stake", "pickLabel", "resultLabel", "payout", "netDelta", "won", "fairSeed", "createdAt"]
     }
   },
   "firestore": {
@@ -280,7 +352,23 @@
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AppDistributionConfig" },
-      "description": "App distribution settings managed by admins."
+      "description": "App distribution and games settings managed by admins."
+    },
+    "/voiceCalls/{callId}": {
+      "schema": { "$ref": "#/entities/VoiceCallSession" },
+      "description": "1-to-1 WebRTC voice calls between users."
+    },
+    "/voiceCalls/{callId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRtcSignal" },
+      "description": "WebRTC signaling messages for 1-to-1 calls."
+    },
+    "/gameProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/GameProfile" },
+      "description": "Free-play points, virtual coins, and leaderboard rankings."
+    },
+    "/gameRounds/{roundId}": {
+      "schema": { "$ref": "#/entities/GameRound" },
+      "description": "Fairness audit trail and game history rounds."
     }
   }
 }

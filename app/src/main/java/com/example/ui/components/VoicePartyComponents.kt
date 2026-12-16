@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -283,16 +285,16 @@ fun RoomCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = "Live room",
-                                tint = LiveEmerald,
+                                imageVector = if (room.visibility == "private") Icons.Default.Lock else Icons.Default.GraphicEq,
+                                contentDescription = if (room.visibility == "private") "Private room" else "Live room",
+                                tint = if (room.visibility == "private") GoldSpark else LiveEmerald,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "LIVE · ${room.category}",
+                                text = if (room.visibility == "private") "PRIVATE · ${room.category}" else "LIVE · ${room.category}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LiveEmerald
+                                color = if (room.visibility == "private") GoldSpark else LiveEmerald
                             )
                         }
                     }
@@ -360,7 +362,7 @@ fun RoomCard(
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = "${room.speakerCount}/12",
+                            text = "${room.speakerCount}/${room.maxSpeakers.coerceIn(8L, 12L)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = NeonCyan
                         )
@@ -393,6 +395,7 @@ fun UserProfileActionSheet(
     onDismiss: () -> Unit,
     onToggleFollow: () -> Unit,
     onMessageClick: () -> Unit,
+    onVoiceCallClick: () -> Unit,
     onBlockClick: () -> Unit,
     onReportClick: () -> Unit
 ) {
@@ -483,6 +486,25 @@ fun UserProfileActionSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Message", color = Color.White)
                     }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onVoiceCallClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("sheet_voice_call_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, LiveEmerald.copy(alpha = 0.7f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Call,
+                        contentDescription = "1-to-1 Voice Call",
+                        modifier = Modifier.size(18.dp),
+                        tint = LiveEmerald
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("1-to-1 Voice Call", color = LiveEmerald)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(

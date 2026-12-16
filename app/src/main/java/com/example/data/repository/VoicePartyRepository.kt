@@ -477,40 +477,46 @@ class VoicePartyRepository(
         topic: String,
         category: String,
         coverKey: String,
-        hostProfile: PublicProfile
+        hostProfile: PublicProfile,
+        visibility: String = "public",
+        roomPin: String = "",
+        maxSpeakers: Long = 8L
     ): Result<String> {
         val uid = requireUserId()
         return try {
             val cleanTitle = title.trim().take(60)
             require(cleanTitle.length >= 2) { "Room title must be at least 2 characters" }
             val validCategory = if (category in ROOM_CATEGORIES) category else "Talk"
+            val validVisibility = if (visibility == "private") "private" else "public"
+            val cleanPin = if (validVisibility == "private") roomPin.trim().take(8) else ""
+            val validMaxSpeakers = if (maxSpeakers == 12L) 12L else 8L
             val roomRef = db.collection("rooms").document()
             val roomId = roomRef.id
             val shortRoomId = (100000 + abs(roomId.hashCode()) % 899999).toString()
 
             val batch = db.batch()
-            batch.set(
-                roomRef,
-                mapOf(
-                    "shortRoomId" to shortRoomId,
-                    "title" to cleanTitle,
-                    "topic" to topic.trim().take(120),
-                    "category" to validCategory,
-                    "ownerId" to uid,
-                    "ownerName" to hostProfile.username.take(30),
-                    "ownerAvatarKey" to hostProfile.avatarKey.take(100),
-                    "coverKey" to coverKey.ifBlank { "music" }.take(50),
-                    "status" to "live",
-                    "participantCount" to 1L,
-                    "speakerCount" to 1L,
-                    "maxSpeakers" to 12L,
-                    "moderatorIds" to emptyList<String>(),
-                    "pinnedNotice" to "Welcome to $cleanTitle! Be respectful and enjoy the party.",
-                    "trendingScore" to 10L,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+            val roomPayload = mutableMapOf<String, Any>(
+                "shortRoomId" to shortRoomId,
+                "title" to cleanTitle,
+                "topic" to topic.trim().take(120),
+                "category" to validCategory,
+                "ownerId" to uid,
+                "ownerName" to hostProfile.username.take(30),
+                "ownerAvatarKey" to hostProfile.avatarKey.take(100),
+                "coverKey" to coverKey.ifBlank { "music" }.take(50),
+                "visibility" to validVisibility,
+                "roomPin" to cleanPin,
+                "status" to "live",
+                "participantCount" to 1L,
+                "speakerCount" to 1L,
+                "maxSpeakers" to validMaxSpeakers,
+                "moderatorIds" to emptyList<String>(),
+                "pinnedNotice" to "Welcome to $cleanTitle! Be respectful and enjoy the party.",
+                "trendingScore" to 10L,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
             )
+            batch.set(roomRef, roomPayload)
             batch.set(
                 roomRef.collection("participants").document(uid),
                 mapOf(
@@ -555,6 +561,9 @@ class VoicePartyRepository(
         return try {
             val roomRef = db.collection("rooms").document(roomId)
             val roomSnap = roomRef.get().await()
+            if (!roomSnap.exists() || roomSnap.getString("status") == "ended") {
+                return Result.failure(IllegalStateException("This voice room has ended"))
+            }
             val actualOwner = isOwner || (roomSnap.getString("ownerId") == uid)
             val partRef = roomRef.collection("participants").document(uid)
             val existingSnap = partRef.get().await()
@@ -616,13 +625,14 @@ class VoicePartyRepository(
             val snap = partRef.get().await()
             if (snap.exists()) {
                 val wasSpeaker = (snap.getLong("seatIndex") ?: -1L) >= 0L
-                val batch = db.batch()
-                batch.delete(partRef)
                 val roomRef = db.collection("rooms").document(roomId)
                 val roomSnap = roomRef.get().await()
-                if (roomSnap.exists()) {
+                val roomIsLive = roomSnap.exists() && roomSnap.getString("status") == "live"
+                if (roomIsLive) {
                     val curPart = (roomSnap.getLong("participantCount") ?: 1L).coerceAtLeast(1L)
                     val curSpk = (roomSnap.getLong("speakerCount") ?: 0L)
+                    val batch = db.batch()
+                    batch.delete(partRef)
                     batch.update(
                         roomRef,
                         mapOf(
@@ -631,8 +641,17 @@ class VoicePartyRepository(
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     )
+                    try {
+                        batch.commit().await()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Room may have ended or user status changed concurrently; still clean up own participant doc
+                        partRef.delete().await()
+                    }
+                } else {
+                    partRef.delete().await()
                 }
-                batch.commit().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -790,7 +809,14 @@ class VoicePartyRepository(
         requireUserId()
         return try {
             db.collection("rooms").document(roomId)
-                .update(mapOf("status" to "ended", "updatedAt" to FieldValue.serverTimestamp()))
+                .update(
+                    mapOf(
+                        "status" to "ended",
+                        "participantCount" to 0L,
+                        "speakerCount" to 0L,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
                 .await()
             Result.success(Unit)
         } catch (e: CancellationException) {

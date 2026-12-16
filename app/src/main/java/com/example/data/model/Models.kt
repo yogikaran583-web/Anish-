@@ -87,10 +87,12 @@ data class VoiceRoom(
     val ownerName: String = "",
     val ownerAvatarKey: String = "aurora",
     val coverKey: String = "music",
+    val visibility: String = "public",
+    val roomPin: String? = null,
     val status: String = "live",
     val participantCount: Long = 0L,
     val speakerCount: Long = 0L,
-    val maxSpeakers: Long = 12L,
+    val maxSpeakers: Long = 8L,
     val moderatorIds: List<String> = emptyList(),
     val pinnedNotice: String = "",
     val trendingScore: Long = 0L,
@@ -214,6 +216,87 @@ data class AppDistributionConfig(
     val updatedBy: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class GamesConfig(
+    @DocumentId val id: String = "",
+    val giridihEnabled: Boolean = true,
+    val lucky77Enabled: Boolean = true,
+    val giridihDailyBonus: Long = 200L,
+    val lucky77DailyReward: Long = 500L,
+    val updatedBy: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class VoiceCallSession(
+    @DocumentId val id: String = "",
+    val callerId: String = "",
+    val callerName: String = "",
+    val callerAvatarKey: String = "aurora",
+    val calleeId: String = "",
+    val calleeName: String = "",
+    val calleeAvatarKey: String = "aurora",
+    val memberUids: List<String> = emptyList(),
+    val status: String = "ringing",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class GameProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val avatarKey: String = "aurora",
+    val giridihPoints: Long = 200L,
+    val giridihPlayed: Long = 0L,
+    val giridihWins: Long = 0L,
+    val lucky77Coins: Long = 500L,
+    val lucky77Played: Long = 0L,
+    val lucky77Wins: Long = 0L,
+    val lastGiridihDailyAt: Timestamp? = null,
+    val lastLucky77DailyAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class GameRound(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val gameType: String = "giridih",
+    val stake: Long = 10L,
+    val pickLabel: String = "",
+    val resultLabel: String = "",
+    val payout: Long = 0L,
+    val netDelta: Long = 0L,
+    val won: Boolean = false,
+    val fairSeed: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class GiridihSymbol(
+    val index: Int,
+    val name: String,
+    val emoji: String
+)
+
+object GiridihSymbolCatalog {
+    val symbols = listOf(
+        GiridihSymbol(0, "Sun", "☀️"),
+        GiridihSymbol(1, "Star", "⭐"),
+        GiridihSymbol(2, "Crown", "👑"),
+        GiridihSymbol(3, "Lotus", "🪷"),
+        GiridihSymbol(4, "Drum", "🥁"),
+        GiridihSymbol(5, "Flame", "🔥")
+    )
+}
 
 data class VirtualGift(
     val id: String,

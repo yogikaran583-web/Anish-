@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -59,10 +60,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,6 +93,9 @@ import com.example.data.model.AdminRole
 import com.example.data.model.AppDistributionConfig
 import com.example.data.model.AvatarCatalog
 import com.example.data.model.FollowEdge
+import com.example.data.model.GameProfile
+import com.example.data.model.GameRound
+import com.example.data.model.GamesConfig
 import com.example.data.model.GiftRecord
 import com.example.data.model.PrivateUserAccount
 import com.example.data.model.PublicProfile
@@ -119,6 +123,7 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     myProfile: PublicProfile,
     privateAccount: PrivateUserAccount?,
+    gameProfile: GameProfile?,
     receivedGifts: List<GiftRecord>,
     followers: List<FollowEdge>,
     following: List<FollowEdge>,
@@ -129,6 +134,7 @@ fun ProfileScreen(
     onUpdateProfile: (username: String, bio: String, gender: String, avatarKey: String, avatarUrl: String?) -> Unit,
     onUpdatePrivacy: (allowDms: Boolean, showOnline: Boolean) -> Unit,
     onUnblockUser: (String) -> Unit,
+    onOpenGames: (Int) -> Unit,
     onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -291,6 +297,47 @@ fun ProfileScreen(
                     modifier = Modifier.weight(1f),
                     onClick = {}
                 )
+            }
+        }
+
+        // Giridih & Lucky 77 Free-Play Wallet Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, GoldSpark.copy(alpha = 0.4f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.testTag("profile_games_wallet_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Casino, contentDescription = "Games Wallet", tint = GoldSpark)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Giridih & Lucky 77 Wallet", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { onOpenGames(0) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Giridih: ${gameProfile?.giridihPoints ?: 200L} pts", color = NeonCyan, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenGames(1) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, GoldSpark.copy(alpha = 0.7f)),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Lucky 77: ${gameProfile?.lucky77Coins ?: 500L}", color = GoldSpark, maxLines = 1)
+                        }
+                    }
+                }
             }
         }
 
@@ -787,18 +834,24 @@ fun AdminPanelScreen(
     reports: List<SafetyReport>,
     adminRoles: List<AdminRole>,
     distributionConfig: AppDistributionConfig?,
+    gamesConfig: GamesConfig,
+    gameLeaderboard: List<GameProfile>,
+    adminGameRounds: List<GameRound>,
     onBack: () -> Unit,
     onSetUserStatus: (String, String) -> Unit,
     onToggleModRole: (String, Boolean) -> Unit,
     onEndRoom: (String) -> Unit,
     onCreateOfficialRoom: () -> Unit,
     onResolveReport: (String, String, String?) -> Unit,
-    onUpdateDistributionConfig: (String, String, String) -> Unit
+    onUpdateDistributionConfig: (String, String, String) -> Unit,
+    onUpdateGamesConfig: (Boolean, Boolean, Long, Long) -> Unit,
+    onAdjustUserBalance: (PublicProfile, Long, Long) -> Unit
 ) {
     BackHandler { onBack() }
     var tabIndex by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Reports", "Users", "Rooms", "Mods", "APK")
+    val tabs = listOf("Stats", "Reports", "Users", "Rooms", "Games", "Mods", "APK")
     val adminUids = remember(adminRoles) { adminRoles.map { it.userId }.toSet() }
+    var balanceEditUser by remember { mutableStateOf<PublicProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -828,14 +881,72 @@ fun AdminPanelScreen(
             }
         }
 
-        TabRow(selectedTabIndex = tabIndex, containerColor = MaterialTheme.colorScheme.surface, contentColor = NeonCyan) {
+        ScrollableTabRow(
+            selectedTabIndex = tabIndex,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = NeonCyan,
+            edgePadding = 12.dp
+        ) {
             tabs.forEachIndexed { idx, label ->
-                Tab(selected = tabIndex == idx, onClick = { tabIndex = idx }, text = { Text(label) })
+                Tab(
+                    selected = tabIndex == idx,
+                    onClick = { tabIndex = idx },
+                    text = { Text(label) },
+                    modifier = Modifier.testTag("admin_tab_${label.lowercase()}")
+                )
             }
         }
 
         when (tabIndex) {
             0 -> {
+                val liveRooms = rooms.filter { it.status == "live" }
+                val totalParticipants = liveRooms.sumOf { it.participantCount }
+                val bannedCount = profiles.count { it.accountStatus != "active" }
+                val totalGiridihPts = gameLeaderboard.sumOf { it.giridihPoints }
+                val totalLuckyCoins = gameLeaderboard.sumOf { it.lucky77Coins }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Text("Platform Overview", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            StatCard("${profiles.size}", "Total Users", NeonCyan, Modifier.weight(1f)) { tabIndex = 2 }
+                            StatCard("$bannedCount", "Restricted", DangerCrimson, Modifier.weight(1f)) { tabIndex = 2 }
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            StatCard("${liveRooms.size}", "Live Rooms", LiveEmerald, Modifier.weight(1f)) { tabIndex = 3 }
+                            StatCard("$totalParticipants", "Active Listeners", ElectricBlue, Modifier.weight(1f)) { tabIndex = 3 }
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            StatCard("${reports.count { it.status == "pending" }}", "Pending Reports", GoldSpark, Modifier.weight(1f)) { tabIndex = 1 }
+                            StatCard("${adminGameRounds.size}", "Recent Rounds", HotMagenta, Modifier.weight(1f)) { tabIndex = 4 }
+                        }
+                    }
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, GlassStroke),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Virtual Economy Circulation", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                Text("Giridih Points Held: $totalGiridihPts pts", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
+                                Text("Lucky 77 Free Coins Held: $totalLuckyCoins coins", style = MaterialTheme.typography.bodyMedium, color = GoldSpark)
+                                Text("Games Status: Giridih (${if (gamesConfig.giridihEnabled) "ON" else "PAUSED"}) · Lucky 77 (${if (gamesConfig.lucky77Enabled) "ON" else "PAUSED"})", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+            1 -> {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (reports.isEmpty()) {
                         item { Text("No reports filed.", color = TextSecondary) }
@@ -877,10 +988,11 @@ fun AdminPanelScreen(
                     }
                 }
             }
-            1 -> {
+            2 -> {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(profiles, key = { it.userId }) { user ->
                         val isMod = user.userId in adminUids
+                        val wallet = gameLeaderboard.firstOrNull { it.userId == user.userId }
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, GlassStroke),
@@ -893,6 +1005,13 @@ fun AdminPanelScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(user.username, style = MaterialTheme.typography.titleMedium, color = Color.White)
                                         Text("${user.shortId} · ${user.accountStatus.uppercase()}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                        if (wallet != null) {
+                                            Text(
+                                                text = "Giridih: ${wallet.giridihPoints} pts · Lucky 77: ${wallet.lucky77Coins} coins",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GoldSpark
+                                            )
+                                        }
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -900,7 +1019,7 @@ fun AdminPanelScreen(
                                         Button(
                                             onClick = { onSetUserStatus(user.userId, "active") },
                                             colors = ButtonDefaults.buttonColors(containerColor = LiveEmerald)
-                                        ) { Text("Activate") }
+                                        ) { Text("Unban") }
                                     } else {
                                         OutlinedButton(onClick = { onSetUserStatus(user.userId, "suspended") }) {
                                             Text("Suspend", color = GoldSpark)
@@ -914,12 +1033,18 @@ fun AdminPanelScreen(
                                         Text(if (isMod) "Revoke Mod" else "Make Mod")
                                     }
                                 }
+                                OutlinedButton(
+                                    onClick = { balanceEditUser = user },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text("Manage Virtual Coins & Giridih Points", color = GoldSpark)
+                                }
                             }
                         }
                     }
                 }
             }
-            2 -> {
+            3 -> {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         NeonGradientButton(
@@ -941,7 +1066,7 @@ fun AdminPanelScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(room.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
                                     Text(
-                                        text = "ID ${room.shortRoomId} · ${room.status.uppercase()} · Host: ${room.ownerName}",
+                                        text = "ID ${room.shortRoomId} · ${room.visibility.uppercase()} · ${room.maxSpeakers} seats · ${room.status.uppercase()} · Host: ${room.ownerName}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (room.status == "live") LiveEmerald else TextMuted
                                     )
@@ -957,7 +1082,98 @@ fun AdminPanelScreen(
                     }
                 }
             }
-            3 -> {
+            4 -> {
+                var giridihEnabled by remember(gamesConfig) { mutableStateOf(gamesConfig.giridihEnabled) }
+                var lucky77Enabled by remember(gamesConfig) { mutableStateOf(gamesConfig.lucky77Enabled) }
+                var giridihBonusText by remember(gamesConfig) { mutableStateOf(gamesConfig.giridihDailyBonus.toString()) }
+                var lucky77RewardText by remember(gamesConfig) { mutableStateOf(gamesConfig.lucky77DailyReward.toString()) }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, GlassStroke),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Giridih & Lucky 77 Controls", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Enable Giridih Game", color = Color.White)
+                                    Switch(checked = giridihEnabled, onCheckedChange = { giridihEnabled = it })
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Enable Lucky 77 Game", color = Color.White)
+                                    Switch(checked = lucky77Enabled, onCheckedChange = { lucky77Enabled = it })
+                                }
+                                OutlinedTextField(
+                                    value = giridihBonusText,
+                                    onValueChange = { if (it.all { ch -> ch.isDigit() } && it.length <= 4) giridihBonusText = it },
+                                    label = { Text("Giridih Daily Login Bonus (pts)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = lucky77RewardText,
+                                    onValueChange = { if (it.all { ch -> ch.isDigit() } && it.length <= 4) lucky77RewardText = it },
+                                    label = { Text("Lucky 77 Daily Coin Reward") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                NeonGradientButton(
+                                    text = "Save Game & Reward Settings",
+                                    onClick = {
+                                        onUpdateGamesConfig(
+                                            giridihEnabled,
+                                            lucky77Enabled,
+                                            giridihBonusText.toLongOrNull() ?: 200L,
+                                            lucky77RewardText.toLongOrNull() ?: 500L
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "admin_save_games_button"
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Text("Recent Fair-Play Game Rounds (${adminGameRounds.size})", style = MaterialTheme.typography.titleMedium, color = NeonCyan)
+                    }
+                    items(adminGameRounds.take(30), key = { it.id }) { round ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, GlassStroke)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${round.username} · ${round.gameType.uppercase()} (${round.fairSeed})", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                    Text("${round.pickLabel} -> ${round.resultLabel}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                }
+                                Text(
+                                    text = if (round.netDelta >= 0) "+${round.netDelta}" else "${round.netDelta}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (round.won) LiveEmerald else DangerCrimson
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            5 -> {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (adminRoles.isEmpty()) {
                         item { Text("No delegated moderators yet. Promote users from the Users tab.", color = TextSecondary) }
@@ -988,7 +1204,7 @@ fun AdminPanelScreen(
                     }
                 }
             }
-            4 -> {
+            6 -> {
                 var apkUrl by remember(distributionConfig) { mutableStateOf(distributionConfig?.apkDownloadUrl.orEmpty()) }
                 var versionName by remember(distributionConfig) { mutableStateOf(distributionConfig?.versionName ?: BuildConfig.VERSION_NAME) }
                 var releaseNotes by remember(distributionConfig) { mutableStateOf(distributionConfig?.releaseNotes.orEmpty()) }
@@ -1042,5 +1258,51 @@ fun AdminPanelScreen(
                 }
             }
         }
+    }
+
+    balanceEditUser?.let { target ->
+        var giridihDeltaText by remember { mutableStateOf("200") }
+        var lucky77DeltaText by remember { mutableStateOf("500") }
+        AlertDialog(
+            onDismissRequest = { balanceEditUser = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Grant Virtual Rewards: ${target.username}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Adjust free virtual coins & Giridih points (use negative numbers to deduct).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = giridihDeltaText,
+                        onValueChange = { if (it.length <= 6) giridihDeltaText = it },
+                        label = { Text("Giridih Points +/-") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = lucky77DeltaText,
+                        onValueChange = { if (it.length <= 6) lucky77DeltaText = it },
+                        label = { Text("Lucky 77 Coins +/-") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val gDelta = giridihDeltaText.toLongOrNull() ?: 0L
+                    val lDelta = lucky77DeltaText.toLongOrNull() ?: 0L
+                    onAdjustUserBalance(target, gDelta, lDelta)
+                    balanceEditUser = null
+                }) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { balanceEditUser = null }) { Text("Cancel") }
+            }
+        )
     }
 }

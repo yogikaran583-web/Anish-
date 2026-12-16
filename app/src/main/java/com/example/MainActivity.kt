@@ -72,6 +72,7 @@ import com.example.data.auth.authStateFlow
 import com.example.data.auth.signOutUser
 import com.example.data.model.PublicProfile
 import com.example.data.model.UiState
+import com.example.data.repository.GameAndCallRepository
 import com.example.data.repository.VoicePartyRepository
 import com.example.ui.components.ReportDialog
 import com.example.ui.components.UserProfileActionSheet
@@ -80,10 +81,13 @@ import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CreateRoomScreen
 import com.example.ui.screens.DiscoverScreen
+import com.example.ui.screens.GamesHubScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IncomingVoiceCallOverlay
 import com.example.ui.screens.MessagesScreen
 import com.example.ui.screens.ProfileOnboardingScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.VoiceCallScreen
 import com.example.ui.screens.VoiceRoomScreen
 import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.ElectricBlue
@@ -95,6 +99,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.VoidBackground
 import com.example.ui.theme.VoicePartyTheme
 import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.VoiceCallViewModel
 import com.example.ui.viewmodel.VoiceRoomViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -107,6 +112,8 @@ const val ROUTE_MESSAGES = "messages"
 const val ROUTE_PROFILE = "profile"
 const val ROUTE_ADMIN = "admin"
 const val ROUTE_ROOM = "room/{roomId}"
+const val ROUTE_GAMES = "games/{initialTab}"
+const val ROUTE_CALL = "call/{callId}"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -161,7 +168,7 @@ fun AuthenticatedVoicePartyApp(
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
                 val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                MainViewModel(VoicePartyRepository(db), currentUserId)
+                MainViewModel(VoicePartyRepository(db), GameAndCallRepository(db), currentUserId)
             }
         }
     )
@@ -184,6 +191,16 @@ fun AuthenticatedVoicePartyApp(
     val adminReports by mainViewModel.adminReportsState.collectAsStateWithLifecycle()
     val adminRoles by mainViewModel.adminRolesState.collectAsStateWithLifecycle()
     val appDistributionConfig by mainViewModel.appDistributionConfig.collectAsStateWithLifecycle()
+
+    val incomingCall by mainViewModel.incomingCallState.collectAsStateWithLifecycle()
+    val gamesConfig by mainViewModel.gamesConfigState.collectAsStateWithLifecycle()
+    val myGameProfile by mainViewModel.myGameProfileState.collectAsStateWithLifecycle()
+    val gameLeaderboard by mainViewModel.gameLeaderboardState.collectAsStateWithLifecycle()
+    val myGameHistory by mainViewModel.myGameHistoryState.collectAsStateWithLifecycle()
+    val adminGameRounds by mainViewModel.adminGameRoundsState.collectAsStateWithLifecycle()
+    val latestGiridihRound by mainViewModel.latestGiridihRound.collectAsStateWithLifecycle()
+    val latestLucky77Round by mainViewModel.latestLucky77Round.collectAsStateWithLifecycle()
+    val isGameBusy by mainViewModel.isGameBusy.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -360,6 +377,8 @@ fun AuthenticatedVoicePartyApp(
                                     composable(ROUTE_HOME) {
                                         HomeScreen(
                                             myProfile = myProfile,
+                                            gameProfile = myGameProfile,
+                                            isAdmin = isAdmin,
                                             roomsState = filteredRoomsState,
                                             profilesState = activeProfilesState,
                                             searchQuery = searchQuery,
@@ -370,7 +389,8 @@ fun AuthenticatedVoicePartyApp(
                                             onCategorySelected = mainViewModel::setSelectedCategory,
                                             onRoomClick = { roomId -> navController.navigate("room/$roomId") },
                                             onCreateRoomClick = { navController.navigate(ROUTE_CREATE) },
-                                            onUserClick = { user -> inspectedUser = user }
+                                            onUserClick = { user -> inspectedUser = user },
+                                            onOpenGames = { tab -> navController.navigate("games/$tab") }
                                         )
                                     }
 
@@ -386,6 +406,11 @@ fun AuthenticatedVoicePartyApp(
                                             onMessageUser = { peer ->
                                                 selectedChatUser = peer
                                                 navController.navigate(ROUTE_MESSAGES)
+                                            },
+                                            onVoiceCallUser = { peer ->
+                                                mainViewModel.startVoiceCall(peer) { callId ->
+                                                    navController.navigate("call/$callId")
+                                                }
                                             }
                                         )
                                     }
@@ -393,8 +418,16 @@ fun AuthenticatedVoicePartyApp(
                                     composable(ROUTE_CREATE) {
                                         CreateRoomScreen(
                                             myProfile = myProfile,
-                                            onCreateRoom = { title, topic, category, coverKey ->
-                                                mainViewModel.createRoom(title, topic, category, coverKey) { roomId ->
+                                            onCreateRoom = { title, topic, category, coverKey, visibility, roomPin, maxSpeakers ->
+                                                mainViewModel.createRoom(
+                                                    title = title,
+                                                    topic = topic,
+                                                    category = category,
+                                                    coverKey = coverKey,
+                                                    visibility = visibility,
+                                                    roomPin = roomPin,
+                                                    maxSpeakers = maxSpeakers
+                                                ) { roomId ->
                                                     navController.navigate("room/$roomId") {
                                                         popUpTo(ROUTE_HOME)
                                                     }
@@ -415,6 +448,11 @@ fun AuthenticatedVoicePartyApp(
                                             onSendDirectMessage = { peer, text ->
                                                 mainViewModel.sendDirectMessage(peer, text)
                                             },
+                                            onVoiceCallUser = { peer ->
+                                                mainViewModel.startVoiceCall(peer) { callId ->
+                                                    navController.navigate("call/$callId")
+                                                }
+                                            },
                                             onBlockUser = mainViewModel::blockUser,
                                             onReportUser = { reportTargetUser = it }
                                         )
@@ -425,6 +463,7 @@ fun AuthenticatedVoicePartyApp(
                                         ProfileScreen(
                                             myProfile = myProfile,
                                             privateAccount = privateAccount,
+                                            gameProfile = myGameProfile,
                                             receivedGifts = receivedGifts,
                                             followers = followers,
                                             following = following,
@@ -437,6 +476,7 @@ fun AuthenticatedVoicePartyApp(
                                             },
                                             onUpdatePrivacy = mainViewModel::updatePrivacySettings,
                                             onUnblockUser = mainViewModel::unblockUser,
+                                            onOpenGames = { tab -> navController.navigate("games/$tab") },
                                             onOpenAdminPanel = { navController.navigate(ROUTE_ADMIN) },
                                             onSignOut = {
                                                 signOutUser(
@@ -455,13 +495,70 @@ fun AuthenticatedVoicePartyApp(
                                             reports = adminReports,
                                             adminRoles = adminRoles,
                                             distributionConfig = appDistributionConfig,
+                                            gamesConfig = gamesConfig,
+                                            gameLeaderboard = gameLeaderboard,
+                                            adminGameRounds = adminGameRounds,
                                             onBack = { navController.popBackStack() },
                                             onSetUserStatus = mainViewModel::adminSetUserStatus,
                                             onToggleModRole = mainViewModel::adminToggleModeratorRole,
                                             onEndRoom = mainViewModel::adminEndRoom,
                                             onCreateOfficialRoom = { navController.navigate(ROUTE_CREATE) },
                                             onResolveReport = mainViewModel::adminResolveReport,
-                                            onUpdateDistributionConfig = mainViewModel::adminUpdateDistributionConfig
+                                            onUpdateDistributionConfig = mainViewModel::adminUpdateDistributionConfig,
+                                            onUpdateGamesConfig = mainViewModel::adminUpdateGamesConfig,
+                                            onAdjustUserBalance = mainViewModel::adminAdjustUserGameBalance
+                                        )
+                                    }
+
+                                    composable(
+                                        route = ROUTE_GAMES,
+                                        arguments = listOf(navArgument("initialTab") { type = NavType.IntType })
+                                    ) { entry ->
+                                        val initialTab = entry.arguments?.getInt("initialTab") ?: 0
+                                        GamesHubScreen(
+                                            initialTab = initialTab,
+                                            myProfile = myProfile,
+                                            gameProfile = myGameProfile,
+                                            gamesConfig = gamesConfig,
+                                            leaderboard = gameLeaderboard,
+                                            history = myGameHistory,
+                                            latestGiridihRound = latestGiridihRound,
+                                            latestLucky77Round = latestLucky77Round,
+                                            isBusy = isGameBusy,
+                                            onBack = { navController.popBackStack() },
+                                            onEnsureWallet = mainViewModel::ensureGameWalletReady,
+                                            onPlayGiridih = mainViewModel::playGiridih,
+                                            onClaimGiridihBonus = mainViewModel::claimGiridihDailyBonus,
+                                            onPlayLucky77 = mainViewModel::playLucky77,
+                                            onClaimLucky77Reward = mainViewModel::claimLucky77DailyReward,
+                                            onClaimFreeRefill = mainViewModel::claimFreeRefill
+                                        )
+                                    }
+
+                                    composable(
+                                        route = ROUTE_CALL,
+                                        arguments = listOf(navArgument("callId") { type = NavType.StringType })
+                                    ) { entry ->
+                                        val callId = entry.arguments?.getString("callId").orEmpty()
+                                        val callViewModel: VoiceCallViewModel = viewModel(
+                                            key = "call_${currentUserId}_$callId",
+                                            factory = viewModelFactory {
+                                                initializer {
+                                                    val app = checkNotNull(this[APPLICATION_KEY])
+                                                    val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                                                    VoiceCallViewModel(
+                                                        appContext = app.applicationContext,
+                                                        repository = GameAndCallRepository(db),
+                                                        callId = callId,
+                                                        currentUserId = currentUserId
+                                                    )
+                                                }
+                                            }
+                                        )
+                                        VoiceCallScreen(
+                                            viewModel = callViewModel,
+                                            currentUserId = currentUserId,
+                                            onFinished = { navController.popBackStack() }
                                         )
                                     }
 
@@ -526,6 +623,12 @@ fun AuthenticatedVoicePartyApp(
                             selectedChatUser = target
                             navController.navigate(ROUTE_MESSAGES)
                         },
+                        onVoiceCallClick = {
+                            inspectedUser = null
+                            mainViewModel.startVoiceCall(target) { callId ->
+                                navController.navigate("call/$callId")
+                            }
+                        },
                         onBlockClick = {
                             mainViewModel.blockUser(target)
                             inspectedUser = null
@@ -546,6 +649,22 @@ fun AuthenticatedVoicePartyApp(
                             reportTargetUser = null
                         }
                     )
+                }
+
+                incomingCall?.let { call ->
+                    if (currentRoute != ROUTE_CALL) {
+                        IncomingVoiceCallOverlay(
+                            call = call,
+                            onAnswer = {
+                                mainViewModel.answerIncomingCall(call.id) { callId ->
+                                    navController.navigate("call/$callId")
+                                }
+                            },
+                            onDecline = {
+                                mainViewModel.declineIncomingCall(call.id)
+                            }
+                        )
+                    }
                 }
             }
         }

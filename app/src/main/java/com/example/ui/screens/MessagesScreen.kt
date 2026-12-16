@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,6 +61,7 @@ import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ElevatedSurface
 import com.example.ui.theme.GlassStroke
 import com.example.ui.theme.GoldSpark
+import com.example.ui.theme.LiveEmerald
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonPurple
 import com.example.ui.theme.TextMuted
@@ -77,6 +79,7 @@ fun MessagesScreen(
     observeDirectMessages: (String) -> Flow<List<DirectMessage>>,
     onSelectChatUser: (PublicProfile?) -> Unit,
     onSendDirectMessage: (PublicProfile, String) -> Unit,
+    onVoiceCallUser: (PublicProfile) -> Unit,
     onBlockUser: (PublicProfile) -> Unit,
     onReportUser: (PublicProfile) -> Unit
 ) {
@@ -94,6 +97,7 @@ fun MessagesScreen(
             messages = messages,
             onBack = { onSelectChatUser(null) },
             onSend = { text -> onSendDirectMessage(selectedChatUser, text) },
+            onVoiceCall = { onVoiceCallUser(selectedChatUser) },
             onBlock = { onBlockUser(selectedChatUser); onSelectChatUser(null) },
             onReport = { onReportUser(selectedChatUser) }
         )
@@ -278,6 +282,7 @@ private fun DirectChatView(
     messages: List<DirectMessage>,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
+    onVoiceCall: () -> Unit,
     onBlock: () -> Unit,
     onReport: () -> Unit
 ) {
@@ -309,6 +314,9 @@ private fun DirectChatView(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(otherUser.username, style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(if (otherUser.online) "Online" else "Offline", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                }
+                IconButton(onClick = onVoiceCall, modifier = Modifier.testTag("dm_voice_call_button")) {
+                    Icon(Icons.Default.Call, contentDescription = "1-to-1 Voice Call", tint = LiveEmerald)
                 }
                 IconButton(onClick = onReport) {
                     Icon(Icons.Default.Flag, contentDescription = "Report user", tint = GoldSpark)

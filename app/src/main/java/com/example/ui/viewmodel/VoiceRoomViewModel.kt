@@ -262,10 +262,12 @@ class VoiceRoomViewModel(
     }
 
     fun approveSpeakerToSeat(target: RoomParticipant) {
+        val room = (roomState.value as? UiState.Success)?.data
+        val maxSeats = (room?.maxSpeakers ?: 8L).coerceIn(8L, 12L)
         val occupiedSeats = participantsState.value.mapNotNull { it.seatIndex.takeIf { idx -> idx >= 0L } }.toSet()
-        val openSeat = (0L..11L).firstOrNull { it !in occupiedSeats }
+        val openSeat = (0L until maxSeats).firstOrNull { it !in occupiedSeats }
         if (openSeat == null) {
-            _events.tryEmit("All 12 speaker seats are occupied")
+            _events.tryEmit("All $maxSeats speaker seats are occupied")
             return
         }
         viewModelScope.launch {

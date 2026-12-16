@@ -8,13 +8,18 @@ import com.example.data.model.AppDistributionConfig
 import com.example.data.model.Conversation
 import com.example.data.model.DirectMessage
 import com.example.data.model.FollowEdge
+import com.example.data.model.GameProfile
+import com.example.data.model.GameRound
+import com.example.data.model.GamesConfig
 import com.example.data.model.GiftRecord
 import com.example.data.model.PrivateUserAccount
 import com.example.data.model.PublicProfile
 import com.example.data.model.RoomCategory
 import com.example.data.model.SafetyReport
 import com.example.data.model.UiState
+import com.example.data.model.VoiceCallSession
 import com.example.data.model.VoiceRoom
+import com.example.data.repository.GameAndCallRepository
 import com.example.data.repository.VoicePartyRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -37,6 +42,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
     private val repository: VoicePartyRepository,
+    private val gameAndCallRepo: GameAndCallRepository,
     val currentUserId: String
 ) : ViewModel() {
 
@@ -163,6 +169,57 @@ class MainViewModel(
             else flowOf(emptyList())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    // 1-to-1 Voice Calling
+    val incomingCallState: StateFlow<VoiceCallSession?> =
+        gameAndCallRepo.observeIncomingRingingCalls(currentUserId)
+            .safeListFlow()
+            .map { it.firstOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    // Giridih & Lucky 77 Games
+    val gamesConfigState: StateFlow<GamesConfig> =
+        gameAndCallRepo.observeGamesConfig()
+            .catch { error ->
+                val firestoreError = extractFirestoreError(error)
+                if (firestoreError == null && error is CancellationException) throw error
+                emit(GamesConfig())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), GamesConfig())
+
+    val myGameProfileState: StateFlow<GameProfile?> =
+        gameAndCallRepo.observeMyGameProfile(currentUserId)
+            .catch { error ->
+                val firestoreError = extractFirestoreError(error)
+                if (firestoreError == null && error is CancellationException) throw error
+                emit(null)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+
+    val gameLeaderboardState: StateFlow<List<GameProfile>> =
+        gameAndCallRepo.observeGameLeaderboard()
+            .safeListFlow()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val myGameHistoryState: StateFlow<List<GameRound>> =
+        gameAndCallRepo.observeMyGameHistory(currentUserId)
+            .safeListFlow()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminGameRoundsState: StateFlow<List<GameRound>> =
+        isAdmin.flatMapLatest { admin ->
+            if (admin) gameAndCallRepo.observeAllGameRoundsForAdmin().safeListFlow()
+            else flowOf(emptyList())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val _latestGiridihRound = MutableStateFlow<GameRound?>(null)
+    val latestGiridihRound: StateFlow<GameRound?> = _latestGiridihRound.asStateFlow()
+
+    private val _latestLucky77Round = MutableStateFlow<GameRound?>(null)
+    val latestLucky77Round: StateFlow<GameRound?> = _latestLucky77Round.asStateFlow()
+
+    private val _isGameBusy = MutableStateFlow(false)
+    val isGameBusy: StateFlow<Boolean> = _isGameBusy.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.updateOnlineStatus(true)
@@ -235,11 +292,23 @@ class MainViewModel(
         topic: String,
         category: String,
         coverKey: String,
+        visibility: String = "public",
+        roomPin: String = "",
+        maxSpeakers: Long = 8L,
         onRoomCreated: (String) -> Unit
     ) {
         val profile = (myProfileState.value as? UiState.Success)?.data ?: return
         viewModelScope.launch {
-            repository.createRoom(title, topic, category, coverKey, profile)
+            repository.createRoom(
+                title = title,
+                topic = topic,
+                category = category,
+                coverKey = coverKey,
+                hostProfile = profile,
+                visibility = visibility,
+                roomPin = roomPin,
+                maxSpeakers = maxSpeakers
+            )
                 .onSuccess { roomId ->
                     _toastEvents.tryEmit("Room is live!")
                     onRoomCreated(roomId)
@@ -340,6 +409,126 @@ class MainViewModel(
             repository.adminUpdateAppDistributionConfig(apkDownloadUrl, versionName, releaseNotes)
                 .onSuccess { _toastEvents.tryEmit("App APK download settings saved") }
                 .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Failed to save APK settings") }
+        }
+    }
+
+    // 1-to-1 Voice Calling
+    fun startVoiceCall(callee: PublicProfile, onCallStarted: (String) -> Unit) {
+        val caller = (myProfileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            gameAndCallRepo.startVoiceCall(caller, callee)
+                .onSuccess { callId -> onCallStarted(callId) }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Unable to place call") }
+        }
+    }
+
+    fun answerIncomingCall(callId: String, onAnswered: (String) -> Unit) {
+        viewModelScope.launch {
+            gameAndCallRepo.updateVoiceCallStatus(callId, "active")
+                .onSuccess { onAnswered(callId) }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Failed to answer call") }
+        }
+    }
+
+    fun declineIncomingCall(callId: String) {
+        viewModelScope.launch {
+            gameAndCallRepo.updateVoiceCallStatus(callId, "declined")
+        }
+    }
+
+    // Giridih & Lucky 77 Actions
+    fun ensureGameWalletReady() {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        if (myGameProfileState.value != null) return
+        viewModelScope.launch {
+            gameAndCallRepo.ensureGameProfile(profile)
+        }
+    }
+
+    fun claimGiridihDailyBonus() {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        val bonus = gamesConfigState.value.giridihDailyBonus
+        viewModelScope.launch {
+            gameAndCallRepo.claimGiridihDailyBonus(profile, bonus)
+                .onSuccess { amount -> _toastEvents.tryEmit("+$amount Giridih daily points claimed!") }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Daily bonus unavailable") }
+        }
+    }
+
+    fun claimLucky77DailyReward() {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        val reward = gamesConfigState.value.lucky77DailyReward
+        viewModelScope.launch {
+            gameAndCallRepo.claimLucky77DailyReward(profile, reward)
+                .onSuccess { amount -> _toastEvents.tryEmit("+$amount free Lucky 77 coins claimed!") }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Daily reward unavailable") }
+        }
+    }
+
+    fun claimFreeRefill(gameType: String) {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            gameAndCallRepo.claimFreeRefill(profile, gameType)
+                .onSuccess { amount ->
+                    val label = if (gameType == "giridih") "points" else "free coins"
+                    _toastEvents.tryEmit("+$amount $label added!")
+                }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Refill unavailable") }
+        }
+    }
+
+    fun playGiridih(pickedIndex: Int, stake: Long) {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        if (!gamesConfigState.value.giridihEnabled) {
+            _toastEvents.tryEmit("Giridih Game is currently paused by Admin")
+            return
+        }
+        if (_isGameBusy.value) return
+        _isGameBusy.value = true
+        viewModelScope.launch {
+            gameAndCallRepo.playGiridihRound(profile, pickedIndex, stake)
+                .onSuccess { round -> _latestGiridihRound.value = round }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Round failed") }
+            _isGameBusy.value = false
+        }
+    }
+
+    fun playLucky77(stake: Long) {
+        val profile = (myProfileState.value as? UiState.Success)?.data ?: return
+        if (!gamesConfigState.value.lucky77Enabled) {
+            _toastEvents.tryEmit("Lucky 77 Game is currently paused by Admin")
+            return
+        }
+        if (_isGameBusy.value) return
+        _isGameBusy.value = true
+        viewModelScope.launch {
+            gameAndCallRepo.playLucky77Round(profile, stake)
+                .onSuccess { round -> _latestLucky77Round.value = round }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Spin failed") }
+            _isGameBusy.value = false
+        }
+    }
+
+    fun adminUpdateGamesConfig(
+        giridihEnabled: Boolean,
+        lucky77Enabled: Boolean,
+        giridihDailyBonus: Long,
+        lucky77DailyReward: Long
+    ) {
+        viewModelScope.launch {
+            gameAndCallRepo.adminUpdateGamesConfig(
+                giridihEnabled, lucky77Enabled, giridihDailyBonus, lucky77DailyReward
+            )
+                .onSuccess { _toastEvents.tryEmit("Game settings updated") }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Failed to update game settings") }
+        }
+    }
+
+    fun adminAdjustUserGameBalance(target: PublicProfile, giridihDelta: Long, lucky77Delta: Long) {
+        viewModelScope.launch {
+            gameAndCallRepo.adminAdjustUserGameBalance(target, giridihDelta, lucky77Delta)
+                .onSuccess { _toastEvents.tryEmit("Updated virtual coins & points for ${target.username}") }
+                .onFailure { _toastEvents.tryEmit(it.localizedMessage ?: "Balance update failed") }
         }
     }
 

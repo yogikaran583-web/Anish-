@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PersonAdd
@@ -309,9 +310,10 @@ fun VoiceRoomScreen(
                                 }
                             }
 
-                            // 12-Seat Voice Stage Grid
-                            val seatMap = remember(participants) {
-                                participants.filter { it.seatIndex in 0L..11L }.associateBy { it.seatIndex.toInt() }
+                            // 8-Seat or 12-Seat Voice Stage Grid
+                            val maxSeats = currentRoom.maxSpeakers.toInt().coerceIn(8, 12)
+                            val seatMap = remember(participants, maxSeats) {
+                                participants.filter { it.seatIndex in 0L until maxSeats.toLong() }.associateBy { it.seatIndex.toInt() }
                             }
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(4),
@@ -320,9 +322,9 @@ fun VoiceRoomScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(254.dp)
+                                    .height(if (maxSeats <= 8) 174.dp else 254.dp)
                             ) {
-                                items((0 until 12).toList()) { seatIdx ->
+                                items((0 until maxSeats).toList()) { seatIdx ->
                                     val occupant = seatMap[seatIdx]
                                     SeatTile(
                                         seatNumber = seatIdx + 1,
@@ -936,6 +938,15 @@ private fun RoomTopBar(
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (room.visibility == "private") {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Private room",
+                        tint = GoldSpark,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 Text(
                     text = "ID ${room.shortRoomId} · $participantCount online",
                     style = MaterialTheme.typography.labelSmall,

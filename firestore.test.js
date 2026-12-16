@@ -210,6 +210,19 @@ test("VoiceRoom atomic batch create, participant seat join, chat, gift, and WebR
   );
   await assertSucceeds(aliceDb.collection("rooms").doc("room_1").collection("signals").where("toUid", "==", ALICE_UID).get());
   await assertFails(bobDb.collection("rooms").doc("room_1").collection("signals").where("toUid", "==", ALICE_UID).get());
+
+  // Host ends room, then non-admin Bob can still delete his own participant doc to leave cleanly
+  await assertSucceeds(
+    aliceDb.collection("rooms").doc("room_1").update({
+      status: "ended",
+      participantCount: 0,
+      speakerCount: 0,
+      updatedAt: nowMinus(100),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1").collection("participants").doc(BOB_UID).delete()
+  );
 });
 
 test("Direct messaging & Admin panel moderation rules", async () => {
@@ -308,4 +321,107 @@ test("App distribution config enforces admin-only HTTPS URL writes and signed-in
   );
   await assertSucceeds(aliceDb.collection("appConfig").doc("distribution").get());
 });
+
+test("1-to-1 voice calls, Giridih/Lucky 77 game profiles, rounds, and admin game config rules", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const ts = nowMinus(1000);
+
+  // 1-to-1 call: Alice calls Bob; Charlie cannot read or update
+  await assertSucceeds(
+    aliceDb.collection("voiceCalls").doc("call_1").set({
+      callerId: ALICE_UID,
+      callerName: "Alice",
+      callerAvatarKey: "aurora",
+      calleeId: BOB_UID,
+      calleeName: "Bob",
+      calleeAvatarKey: "cyber",
+      memberUids: [ALICE_UID, BOB_UID],
+      status: "ringing",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(bobDb.collection("voiceCalls").where("memberUids", "array-contains", BOB_UID).get());
+  await assertFails(charlieDb.collection("voiceCalls").doc("call_1").get());
+  await assertSucceeds(
+    bobDb.collection("voiceCalls").doc("call_1").update({
+      status: "active",
+      updatedAt: nowMinus(500),
+    })
+  );
+
+  // Game profile: Alice creates bounded starter profile, cannot cheat +100000 coins
+  await assertSucceeds(
+    aliceDb.collection("gameProfiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      username: "Alice",
+      avatarKey: "aurora",
+      giridihPoints: 200,
+      giridihPlayed: 0,
+      giridihWins: 0,
+      lucky77Coins: 500,
+      lucky77Played: 0,
+      lucky77Wins: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("gameProfiles").doc(ALICE_UID).update({
+      lucky77Coins: 100000,
+      updatedAt: nowMinus(300),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("gameProfiles").doc(ALICE_UID).update({
+      lucky77Coins: 5000,
+      updatedAt: nowMinus(200),
+    })
+  );
+
+  // Game rounds: Alice logs own round; Bob cannot read Alice's private round history
+  await assertSucceeds(
+    aliceDb.collection("gameRounds").doc("round_1").set({
+      userId: ALICE_UID,
+      username: "Alice",
+      gameType: "lucky77",
+      stake: 50,
+      pickLabel: "Spin 77",
+      resultLabel: "7 · 7 · 7",
+      payout: 500,
+      netDelta: 450,
+      won: true,
+      fairSeed: "seed_ab12cd34",
+      createdAt: ts,
+    })
+  );
+  await assertFails(bobDb.collection("gameRounds").doc("round_1").get());
+  await assertSucceeds(adminDb.collection("gameRounds").get());
+
+  // Admin games config
+  await assertFails(
+    aliceDb.collection("appConfig").doc("games").set({
+      giridihEnabled: false,
+      lucky77Enabled: true,
+      giridihDailyBonus: 200,
+      lucky77DailyReward: 500,
+      updatedBy: ALICE_UID,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("appConfig").doc("games").set({
+      giridihEnabled: true,
+      lucky77Enabled: true,
+      giridihDailyBonus: 300,
+      lucky77DailyReward: 600,
+      updatedBy: ADMIN_UID,
+      updatedAt: ts,
+    })
+  );
+});
+
 
