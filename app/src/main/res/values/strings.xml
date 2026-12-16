@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Voice Party</string>
+    <string name="sign_in_with_google">Continue with Google</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_messages">Messages</string>
+    <string name="nav_profile">Profile</string>
+    <string name="mic_permission_required">Microphone permission is required to speak on stage</string>
+    <string name="community_rules_title">Community Safety Rules</string>
+    <string name="community_rules_summary">Voice Party is a respectful audio community for users 13+. Be kind, avoid harassment or spam, and protect personal information.</string>
+    <string name="apk_section_title">Download &amp; Share Voice Party APK</string>
+    <string name="apk_save_button">Save APK File</string>
+    <string name="apk_share_button">Share APK</string>
+    <string name="apk_whatsapp_share_button">Share on WhatsApp</string>
+    <string name="apk_web_download_button">Download Latest Build (Web)</string>
+</resources>

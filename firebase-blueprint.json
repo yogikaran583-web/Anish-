@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "PrivateUserAccount": {
+      "title": "PrivateUserAccount",
+      "description": "Private user account data and safety/privacy settings isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner." },
+        "email": { "type": "string", "description": "User email address (private PII)." },
+        "allowPrivateMessages": { "type": "boolean", "description": "Whether other users can initiate direct messages." },
+        "showOnlineStatus": { "type": "boolean", "description": "Whether online presence is broadcast publicly." },
+        "communityRulesAccepted": { "type": "boolean", "description": "Whether age-appropriate community guidelines were accepted." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "allowPrivateMessages", "showOnlineStatus", "communityRulesAccepted", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible non-PII profile for Voice Party discovery, seats, and leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "shortId": { "type": "string", "description": "Unique human-friendly ID such as VP-482910." },
+        "username": { "type": "string", "description": "Public display username." },
+        "bio": { "type": "string", "description": "Short user bio." },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Non-binary", "Prefer not to say"] },
+        "avatarKey": { "type": "string", "description": "Preset avatar identifier or custom photo marker." },
+        "avatarUrl": { "type": "string", "description": "Optional selected image URI or avatar URL." },
+        "online": { "type": "boolean", "description": "Online presence flag." },
+        "popularityPoints": { "type": "integer", "description": "Total popularity points earned from gifts and hosting." },
+        "receivedGiftsCount": { "type": "integer", "description": "Total virtual gifts received." },
+        "followersCount": { "type": "integer", "description": "Follower count." },
+        "followingCount": { "type": "integer", "description": "Following count." },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "banned"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "shortId", "username", "bio", "gender", "avatarKey", "online", "popularityPoints", "receivedGiftsCount", "followersCount", "followingCount", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin role marker document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "moderator"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedBy", "role", "createdAt"]
+    },
+    "FollowEdge": {
+      "title": "FollowEdge",
+      "description": "Social follow or block relationship document.",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "username", "avatarKey", "createdAt"]
+    },
+    "VoiceRoom": {
+      "title": "VoiceRoom",
+      "description": "Real-time 12-seat voice chat party room.",
+      "type": "object",
+      "properties": {
+        "shortRoomId": { "type": "string" },
+        "title": { "type": "string" },
+        "topic": { "type": "string" },
+        "category": { "type": "string", "enum": ["Music", "Friends", "Gaming", "Fun", "Talk"] },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerAvatarKey": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "participantCount": { "type": "integer" },
+        "speakerCount": { "type": "integer" },
+        "maxSpeakers": { "type": "integer" },
+        "moderatorIds": { "type": "array" },
+        "pinnedNotice": { "type": "string" },
+        "trendingScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shortRoomId", "title", "topic", "category", "ownerId", "ownerName", "ownerAvatarKey", "coverKey", "status", "participantCount", "speakerCount", "maxSpeakers", "moderatorIds", "pinnedNotice", "trendingScore", "createdAt", "updatedAt"]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "Active speaker seat or listener state in a voice room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "moderator", "speaker", "listener"] },
+        "seatIndex": { "type": "integer" },
+        "muted": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "handRaised": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roomId", "username", "avatarKey", "role", "seatIndex", "muted", "speaking", "handRaised", "joinedAt", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Text chat, emoji reaction, gift announcement, or system message in a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatarKey": { "type": "string" },
+        "type": { "type": "string", "enum": ["text", "emoji", "gift", "system"] },
+        "text": { "type": "string" },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftValue": { "type": "integer" },
+        "recipientId": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "senderName", "senderAvatarKey", "type", "text", "giftValue", "createdAt"]
+    },
+    "WebRtcSignal": {
+      "title": "WebRtcSignal",
+      "description": "WebRTC SDP offer/answer or ICE candidate exchanged between peers.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["offer", "answer", "ice"] },
+        "sdp": { "type": "string" },
+        "candidate": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "fromUid", "toUid", "type", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct messaging thread between two users.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantAvatars": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "participantNames", "participantAvatars", "lastMessage", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Private chat message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "memberUids", "senderId", "text", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "User-submitted safety report or complaint for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetRoomId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "reason": { "type": "string", "enum": ["Harassment", "Spam", "Inappropriate Audio", "Underage Safety", "Other"] },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "resolved", "dismissed"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "targetName", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "GiftRecord": {
+      "title": "GiftRecord",
+      "description": "Virtual gift received by a user.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftEmoji": { "type": "string" },
+        "points": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "roomId", "giftId", "giftName", "giftEmoji", "points", "createdAt"]
+    },
+    "AppDistributionConfig": {
+      "title": "AppDistributionConfig",
+      "description": "Admin-managed official APK download URL and release notes.",
+      "type": "object",
+      "properties": {
+        "apkDownloadUrl": { "type": "string" },
+        "versionName": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["apkDownloadUrl", "versionName", "releaseNotes", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUserAccount" },
+      "description": "Private user account PII and privacy settings."
+    },
+    "/users/{userId}/following/{targetId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Users followed by userId."
+    },
+    "/users/{userId}/followers/{followerId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Users following userId."
+    },
+    "/users/{userId}/blocked/{blockedId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Users blocked by userId."
+    },
+    "/users/{userId}/receivedGifts/{giftRecordId}": {
+      "schema": { "$ref": "#/entities/GiftRecord" },
+      "description": "History of virtual gifts received by userId."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public non-PII profiles for discovery, seats, and leaderboards."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin and global moderator role records."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/VoiceRoom" },
+      "description": "Live voice chat party rooms."
+    },
+    "/rooms/{roomId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/RoomParticipant" },
+      "description": "Speakers (12 seats) and listeners in a room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Room chat messages, emoji reactions, and gift events."
+    },
+    "/rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRtcSignal" },
+      "description": "WebRTC signaling messages for peer-to-peer room audio."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-on-1 message threads."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside a private conversation."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Safety reports and complaints reviewed by admins."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppDistributionConfig" },
+      "description": "App distribution settings managed by admins."
+    }
+  }
+}

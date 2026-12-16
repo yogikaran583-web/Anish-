@@ -1,0 +1,6 @@
+{
+  "name": "Voice Party",
+  "description": "Real-time Voice Chat Party app with 12-seat audio rooms, live chat, virtual gifts, messaging, and moderation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
